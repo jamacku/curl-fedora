@@ -193,6 +193,9 @@ static CURLcode ssh_setopts(struct OperationConfig *config, CURL *curl)
 {
   CURLcode result;
 
+  if(!proto_scp && !proto_sftp)
+    return CURLE_OK;
+
   /* SSH and SSL private key uses same command-line option */
   MY_SETOPT_STR(curl, CURLOPT_SSH_PRIVATE_KEYFILE, config->key);
   MY_SETOPT_STR(curl, CURLOPT_SSH_PUBLIC_KEYFILE, config->pubkey);
@@ -211,8 +214,27 @@ static CURLcode ssh_setopts(struct OperationConfig *config, CURL *curl)
 
   if(!config->insecure_ok) {
     char *known = config->knownhosts;
-    if(!known)
+    if(!known) {
       known = findfile(".ssh/known_hosts", FALSE);
+      if(!known && !config->hostpubmd5 && !config->hostpubsha256) {
+        /* couldn't find an existing one, instead set one that MIGHT work as
+           we don't verify the host using other means */
+        struct dynbuf k;
+        char *home = getenv("HOME");
+        curlx_dyn_init(&k, 256);
+
+        /* If the HOME environment variable is missing this renders a path
+           that is likely to not work but the HOME one also does not exist!
+        */
+        result = curlx_dyn_addf(&k,
+                                "%s" DIR_CHAR ".ssh" DIR_CHAR "known_hosts",
+                                home ? home : "");
+        if(result)
+          return result;
+        known = curlx_dyn_ptr(&k);
+      }
+    }
+
     if(known) {
       result = my_setopt_str(curl, CURLOPT_SSH_KNOWNHOSTS, known);
       if(result) {
@@ -223,12 +245,6 @@ static CURLcode ssh_setopts(struct OperationConfig *config, CURL *curl)
       /* store it in global to avoid repeated checks */
       config->knownhosts = known;
     }
-    else if(!config->hostpubmd5 && !config->hostpubsha256) {
-      errorf("Could not find a known_hosts file");
-      return CURLE_FAILED_INIT;
-    }
-    else
-      warnf("Could not find a known_hosts file");
   }
   return CURLE_OK; /* ignore if SHA256 did not work */
 }
@@ -912,11 +928,9 @@ CURLcode config2setopts(struct OperationConfig *config,
   MY_SETOPT_STR(curl, CURLOPT_KEYPASSWD, config->key_passwd);
   MY_SETOPT_STR(curl, CURLOPT_PROXY_KEYPASSWD, config->proxy_key_passwd);
 
-  if(use_proto == proto_scp || use_proto == proto_sftp) {
-    result = ssh_setopts(config, curl);
-    if(setopt_bad(result))
-      return result;
-  }
+  result = ssh_setopts(config, curl);
+  if(setopt_bad(result))
+    return result;
   if(feature_ssl) {
     result = ssl_setopts(config, curl);
     if(setopt_bad(result))
