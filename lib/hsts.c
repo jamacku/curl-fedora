@@ -423,7 +423,7 @@ static CURLcode hsts_add(struct hsts *h, const char *line)
       subdomain = TRUE;
     }
     /* only add it if not already present */
-    e = Curl_hsts(h, curlx_str(&host), curlx_strlen(&host), subdomain);
+    e = Curl_hsts(h, curlx_str(&host), curlx_strlen(&host), FALSE);
     if(!e)
       result = hsts_create(h, curlx_str(&host), curlx_strlen(&host),
                            subdomain, expires);
