@@ -289,6 +289,7 @@ test3300 test3301 test3302 test3303 test3304 test3305 \
 \
 test3400 \
 test3401 \
+test3595 \
 \
 test4000 test4001
 
