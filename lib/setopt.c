@@ -160,34 +160,19 @@ static CURLcode setstropt_userpwd(const char *option, char **userp,
   return CURLE_OK;
 }
 
-static CURLcode setstropt_interface(char *option, char **devp,
-                                    char **ifacep, char **hostp)
+static CURLcode setstropt_interface(char *option, char **optp)
 {
-  char *dev = NULL;
-  char *iface = NULL;
-  char *host = NULL;
-  CURLcode result;
+  DEBUGASSERT(optp);
 
-  DEBUGASSERT(devp);
-  DEBUGASSERT(ifacep);
-  DEBUGASSERT(hostp);
-
+  if(option && !option[0])
+    option = NULL;
   if(option) {
-    /* Parse the interface details if set, otherwise clear them all */
-    result = Curl_parse_interface(option, &dev, &iface, &host);
+    /* Parse for checking syntax */
+    CURLcode result = Curl_parse_interface(option, NULL, NULL, NULL);
     if(result)
       return result;
   }
-  curlx_free(*devp);
-  *devp = dev;
-
-  curlx_free(*ifacep);
-  *ifacep = iface;
-
-  curlx_free(*hostp);
-  *hostp = host;
-
-  return CURLE_OK;
+  return Curl_setstropt(optp, option);
 }
 
 #ifdef USE_SSL
@@ -2242,10 +2227,7 @@ static CURLcode setopt_cptr_net(struct Curl_easy *data, CURLoption option,
      * Set what interface or address/hostname to bind the socket to when
      * performing an operation and thus what from-IP your connection will use.
      */
-    return setstropt_interface(ptr,
-                               &s->str[STRING_DEVICE],
-                               &s->str[STRING_INTERFACE],
-                               &s->str[STRING_BINDHOST]);
+    return setstropt_interface(ptr, &s->str[STRING_INTERFACE_OPT]);
 #ifdef USE_RESOLV_ARES
   case CURLOPT_DNS_SERVERS:
     return Curl_setstropt(&s->str[STRING_DNS_SERVERS], ptr);

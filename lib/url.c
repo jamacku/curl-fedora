@@ -516,7 +516,7 @@ void Curl_conn_free(struct Curl_easy *data, struct connectdata *conn)
   Curl_creds_unlink(&conn->creds);
   Curl_peer_unlink(&conn->creds_origin);
   curlx_safefree(conn->options);
-  curlx_safefree(conn->localdev);
+  curlx_safefree(conn->interface_opts);
   Curl_ssl_conn_config_cleanup(conn);
 
   curlx_safefree(conn->destination);
@@ -719,24 +719,29 @@ static bool url_match_connect_config(struct connectdata *conn,
      m->data->set.ipver != conn->ip_version)
     return FALSE;
 
-  if(m->needle->localdev || m->needle->localport) {
+  /* When needle has specific local bind settings, those have to match.
+   * If it does not, any other connection might do when it comes to ports. */
+  if(m->needle->localport &&
+     ((conn->localport != m->needle->localport) ||
+      (conn->localportrange != m->needle->localportrange)))
+    return FALSE;
+  /* For interface related bind options, we require a full match
+   * as connection might go totally different ways (VPNs, for example). */
+  if((m->needle->interface_opts != conn->interface_opts) &&
+     (!m->needle->interface_opts || !conn->interface_opts ||
+      strcmp(conn->interface_opts, m->needle->interface_opts)))
+    return FALSE;
+
+  if((m->needle->interface_opts || m->needle->localport) &&
     /* If we are bound to a specific local end (IP+port), we must not reuse a
        random other one, although if we did not ask for a particular one we
-       can reuse one that was bound.
-
-       This comparison is a bit rough and too strict. Since the input
-       parameters can be specified in numerous ways and still end up the same
-       it would take a lot of processing to make it really accurate. Instead,
-       this matching will assume that reuses of bound connections will most
-       likely also reuse the exact same binding parameters and missing out a
-       few edge cases should not hurt anyone much.
-    */
-    if((conn->localport != m->needle->localport) ||
-       (conn->localportrange != m->needle->localportrange) ||
-       (m->needle->localdev &&
-        (!conn->localdev || strcmp(conn->localdev, m->needle->localdev))))
-      return FALSE;
-  }
+       can reuse one that was bound. */
+    ((conn->localport != m->needle->localport) ||
+     (conn->localportrange != m->needle->localportrange) ||
+     (m->needle->interface_opts &&
+      (!conn->interface_opts ||
+       strcmp(conn->interface_opts, m->needle->interface_opts)))))
+    return FALSE;
 
   if(!m->needle->via_peer != !conn->via_peer)
     /* do not mix connections that use the "connect to host" feature and
@@ -1344,9 +1349,9 @@ static struct connectdata *allocate_conn(struct Curl_easy *data)
   conn->transport_wanted = TRNSPRT_TCP; /* most of them are TCP streams */
 
   /* Store the local bind parameters that will be used for this connection */
-  if(data->set.str[STRING_DEVICE]) {
-    conn->localdev = curlx_strdup(data->set.str[STRING_DEVICE]);
-    if(!conn->localdev)
+  if(data->set.str[STRING_INTERFACE_OPT]) {
+    conn->interface_opts = curlx_strdup(data->set.str[STRING_INTERFACE_OPT]);
+    if(!conn->interface_opts)
       goto error;
   }
 #ifndef CURL_DISABLE_BINDLOCAL
@@ -1365,7 +1370,7 @@ static struct connectdata *allocate_conn(struct Curl_easy *data)
   return conn;
 error:
 
-  curlx_free(conn->localdev);
+  curlx_free(conn->interface_opts);
   curlx_free(conn);
   return NULL;
 }
