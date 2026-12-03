@@ -12,7 +12,9 @@ actions:
   get-current-version:
     # Show the closest matching tag for the checked out revision, otherwise
     # Packit tries to get the latest tag by creation date, which doesn't work well.
-    - "bash -ec 'git describe --tags --abbrev=0 | cut -d- -f1'"
+    # Upstream tags look like curl-8_21_0, so strip the prefix and turn
+    # underscores into dots (8.21.0). Only match upstream tags.
+    - "bash -ec 'git describe --tags --abbrev=0 --match \"curl-*\" | sed -e \"s/^curl-//\" -e \"s/_/./g\"'"
 
   post-upstream-clone:
     # Use the Fedora specfile
@@ -28,13 +30,16 @@ actions:
     # Drop GPG signature verification — packit generates its own tarball
     # from git, so it will never match the upstream-signed archive
     - "sed -ri '/gpgverify/d' .packit_rpm/curl.spec"
+    # Drop the detached signature source too, otherwise packit tries to
+    # download it and it isn't needed without gpgverify
+    - "sed -ri '/^Source1:/d' .packit_rpm/curl.spec"
 
 # Available targets can be listed via `copr-cli list-chroots`
 jobs:
 - job: copr_build
   trigger: pull_request
   targets:
-  - fedora-f44-aarch64
-  - fedora-f44-ppc64le
-  - fedora-f44-s390x
-  - fedora-f44-x86_64
+  - fedora-44-aarch64
+  - fedora-44-ppc64le
+  - fedora-44-s390x
+  - fedora-44-x86_64
