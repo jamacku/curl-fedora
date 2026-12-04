@@ -31,5 +31,10 @@ http://%HOSTIP:%NOLISTENPORT/%TESTNUMBER --interface non-existing-host.haxx.se.
 <errorcode>
 45
 </errorcode>
+# glibc reports a one-time resolv.conf leak and cached thread TLS when
+# getaddrinfo() runs on the threaded-resolver worker for --interface
+<valgrind>
+disable
+</valgrind>
 </verify>
 </testcase>
